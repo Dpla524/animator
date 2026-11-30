@@ -11,7 +11,6 @@ const RIDE = 90;
 const HOP_REACH = 170;
 const HOP_WAIT = 5;
 const HOP_TIME = 0.24;
-const CORNER_REACH = 8;
 const SLIDE_SPEED = 100;
 const DASH_SPEED = 250;
 const HIT = 12;
@@ -242,59 +241,6 @@ function sideWish(travel) {
   return sides[0] || null;
 }
 
-// The branch at the vertex ahead, once the spark is close enough to take it.
-function cornerCommit(segs, current, pos, travel) {
-  const side = sideWish(travel);
-  if (!side) return null;
-  let joint = null;
-  let best = CORNER_REACH;
-  for (const end of [
-    { x: current.ax, y: current.ay },
-    { x: current.bx, y: current.by },
-  ]) {
-    const dx = end.x - pos.x;
-    const dy = end.y - pos.y;
-    const d = hypot(dx, dy);
-    if (d > best) continue;
-    if (d > 1.5 && dx * travel.x + dy * travel.y <= 0) continue;
-    best = d;
-    joint = end;
-  }
-  if (!joint) return null;
-  const link = continueRide(segs, current, joint, side.x, side.y);
-  if (!link || link.align < 0.55) return null;
-  return { joint, link };
-}
-
-// A corner of this stroke that actually heads the pressed way, when it is close.
-function vertexAhead(segs, current, pos, w) {
-  let best = null;
-  for (const joint of [
-    { x: current.ax, y: current.ay },
-    { x: current.bx, y: current.by },
-  ]) {
-    const d = hypot(joint.x - pos.x, joint.y - pos.y);
-    if (d > 28) continue;
-    const link = continueRide(segs, current, joint, w.x, w.y);
-    if (!link || link.align < 0.55) continue;
-    if (!best || d < best.d) best = { joint, link, d };
-  }
-  return best;
-}
-
-function stepOnto(link, joint) {
-  const dx = link.fromStart ? link.seg.bx - link.seg.ax : link.seg.ax - link.seg.bx;
-  const dy = link.fromStart ? link.seg.by - link.seg.ay : link.seg.ay - link.seg.by;
-  const len = hypot(dx, dy) || 1;
-  const landed = closest(link.seg, {
-    x: joint.x + (dx / len) * 4,
-    y: joint.y + (dy / len) * 4,
-  });
-  player.x = landed.x;
-  player.y = landed.y;
-  facing = { x: dx / len, y: dy / len };
-}
-
 function sharesLine(seg, line) {
   if (!seg || !line) return false;
   const dx = seg.bx - seg.ax;
@@ -418,6 +364,109 @@ function routesToward(segs, goalSeg, goalPoint) {
   return hop;
 }
 
+function axisKeys() {
+  return [
+    held.ArrowRight ? { x: 1, y: 0 } : null,
+    held.ArrowLeft ? { x: -1, y: 0 } : null,
+    held.ArrowDown ? { x: 0, y: 1 } : null,
+    held.ArrowUp ? { x: 0, y: -1 } : null,
+  ].filter(Boolean);
+}
+
+// Stay on the stroke already being ridden when a corner offers another
+// equally close one. The diagonal of two keys must not switch lines by itself.
+function stickSegment(segs, pos) {
+  let bestDist = Infinity;
+  const near = [];
+  for (const seg of segs) {
+    const c = closest(seg, pos);
+    if (c.dist > RIDE) continue;
+    if (c.dist < bestDist) bestDist = c.dist;
+    near.push({ seg, c, u: unitOf(c) });
+  }
+  const close = near.filter((s) => s.c.dist <= bestDist + 1.5);
+  if (close.length === 0) return null;
+  let best = close[0];
+  let bestAlign = Math.abs(best.u.x * facing.x + best.u.y * facing.y);
+  for (const item of close) {
+    const align = Math.abs(item.u.x * facing.x + item.u.y * facing.y);
+    if (align > bestAlign) {
+      best = item;
+      bestAlign = align;
+    }
+  }
+  return best;
+}
+
+// The key that follows the current stroke, and the other key, which only turns.
+function planKeys(u) {
+  const keys = axisKeys();
+  let forward = null;
+  let best = 0.5;
+  for (const key of keys) {
+    const align = Math.abs(u.x * key.x + u.y * key.y);
+    if (align <= 0.5) continue;
+    const withFacing = key.x * facing.x + key.y * facing.y > 0.5 ? 0.25 : 0;
+    const score = align + withFacing;
+    if (!forward || score > best) {
+      best = score;
+      forward = key;
+    }
+  }
+  const turn =
+    keys.find(
+      (key) => key !== forward && Math.abs(u.x * key.x + u.y * key.y) <= 0.4,
+    ) || null;
+  return { keys, forward, turn };
+}
+
+// A branch that actually leaves this corner along the ink, not back off its end.
+function branchAt(segs, current, joint, dirx, diry) {
+  return continueRide(segs, current, joint, dirx, diry);
+}
+
+// The closest vertex of this stroke that has a branch in the turn direction.
+// travel, when set, keeps vertices behind the spark from stealing the turn.
+function nearestTurn(segs, current, pos, travel, turn) {
+  if (!turn) return null;
+  let best = null;
+  const consider = (joint) => {
+    const d = hypot(joint.x - pos.x, joint.y - pos.y);
+    if (travel && d > 1.5) {
+      const ahead = (joint.x - pos.x) * travel.x + (joint.y - pos.y) * travel.y;
+      if (ahead <= 0) return;
+    }
+    const link = branchAt(segs, current, joint, turn.x, turn.y);
+    if (!link || link.align < 0.55) return;
+    if (!best || d < best.d) best = { joint, link, d };
+  };
+  consider({ x: current.ax, y: current.ay });
+  consider({ x: current.bx, y: current.by });
+  return best;
+}
+
+function arrive(link, joint, leftover) {
+  const dx = link.fromStart ? link.seg.bx - link.seg.ax : link.seg.ax - link.seg.bx;
+  const dy = link.fromStart ? link.seg.by - link.seg.ay : link.seg.ay - link.seg.by;
+  const len = hypot(dx, dy) || 1;
+  const landed = closest(link.seg, {
+    x: joint.x + (dx / len) * leftover,
+    y: joint.y + (dy / len) * leftover,
+  });
+  player.x = landed.x;
+  player.y = landed.y;
+  facing = { x: dx / len, y: dy / len };
+}
+
+function stepToward(joint, spd) {
+  const d = hypot(joint.x - player.x, joint.y - player.y);
+  if (d < 0.001) return spd;
+  const step = Math.min(spd, d);
+  player.x += ((joint.x - player.x) / d) * step;
+  player.y += ((joint.y - player.y) / d) * step;
+  return spd - step;
+}
+
 function beginHop(ahead, wishStep) {
   const sign = ahead.u.x * wishStep.x + ahead.u.y * wishStep.y >= 0 ? 1 : -1;
   hop = {
@@ -454,104 +503,100 @@ function slide(segs, dt) {
     report(over ? overText() : "Waiting for ink");
     return false;
   }
-  const wish = wishDir();
-  const stood = currentSegment(segs, player);
+  const stood = stickSegment(segs, player);
   if (!stood) {
     report(`Score ${score}  ·  Lives ${lives}  ·  get onto a line`);
     return false;
   }
-  if (!wish) {
+  const plan = planKeys(stood.u);
+  if (plan.keys.length === 0) {
     player.x = stood.c.x;
     player.y = stood.c.y;
     return true;
   }
-  const aimed = segmentForWish(segs, player, wish);
-  let riding = aimed || stood;
-  let along = senseAlong(riding.u, wish);
-  const travel =
-    along.align >= 0.5
-      ? { x: riding.u.x * along.sign, y: riding.u.y * along.sign }
-      : facing;
-  const commit = cornerCommit(segs, stood.seg, player, travel);
-  if (commit) {
-    stepOnto(commit.link, commit.joint);
+  const spd = (dash > 0 ? DASH_SPEED : SLIDE_SPEED) * dt;
+  // Two keys: one follows the line, the other only turns at a vertex.
+  // A diagonal must not hop across the loop.
+  if (plan.turn && plan.forward) {
+    const sign =
+      stood.u.x * plan.forward.x + stood.u.y * plan.forward.y >= 0 ? 1 : -1;
+    const travel = { x: stood.u.x * sign, y: stood.u.y * sign };
+    const vertex = nearestTurn(segs, stood.seg, player, travel, plan.turn);
     stepWish = null;
-    return true;
-  }
-  if (along.align < 0.5) {
-    const wishStep = stepWish || wish;
-    const vertex = vertexAhead(segs, stood.seg, player, wishStep);
     if (vertex) {
-      stepWish = null;
-      if (vertex.d <= 5) {
-        stepOnto(vertex.link, vertex.joint);
-        return true;
-      }
-      const spd = (dash > 0 ? DASH_SPEED : SLIDE_SPEED) * dt;
-      const step = Math.min(spd, vertex.d);
-      player.x += ((vertex.joint.x - player.x) / vertex.d) * step;
-      player.y += ((vertex.joint.y - player.y) / vertex.d) * step;
+      const away = vertex.d;
+      const left = stepToward(vertex.joint, spd);
+      if (away <= spd) arrive(vertex.link, vertex.joint, left);
+      else facing = travel;
       return true;
     }
-    if (stepWish) {
+    facing = travel;
+  } else if (!plan.forward) {
+    const turn = plan.keys[0];
+    const aimed = segmentForWish(segs, player, turn);
+    if (aimed) {
+      const aimedSign = aimed.u.x * turn.x + aimed.u.y * turn.y >= 0 ? 1 : -1;
+      facing = { x: aimed.u.x * aimedSign, y: aimed.u.y * aimedSign };
       stepWish = null;
-      const ahead = hopCd <= 0 ? lineAhead(segs, stood.seg, player, wishStep) : null;
-      if (ahead) {
-        beginHop(ahead, wishStep);
-        return false;
-      }
+      const next = {
+        x: aimed.c.x + facing.x * spd,
+        y: aimed.c.y + facing.y * spd,
+      };
+      const stuck = closest(aimed.seg, next);
+      player.x = stuck.x;
+      player.y = stuck.y;
+      return true;
+    }
+    const vertex = nearestTurn(segs, stood.seg, player, null, turn);
+    const wishStep = stepWish;
+    stepWish = null;
+    const ahead =
+      wishStep && plan.keys.length === 1 && hopCd <= 0
+        ? lineAhead(segs, stood.seg, player, wishStep)
+        : null;
+    if (vertex && vertex.d <= 28 && (!ahead || vertex.d <= ahead.dist)) {
+      const away = vertex.d;
+      const left = stepToward(vertex.joint, spd);
+      if (away <= spd) arrive(vertex.link, vertex.joint, left);
+      return true;
+    }
+    if (ahead) {
+      beginHop(ahead, wishStep);
+      return false;
     }
     player.x = stood.c.x;
     player.y = stood.c.y;
     return true;
-  } else if (along.align >= 0.5) {
-    stepWish = null;
-  } else {
-    player.x = stood.c.x;
-    player.y = stood.c.y;
-    return true;
   }
-  player.x = riding.c.x;
-  player.y = riding.c.y;
-  if (along.align < 0.45) return true;
-  const dirSign = along.sign;
-  const spd = (dash > 0 ? DASH_SPEED : SLIDE_SPEED) * dt;
-  const dirx = riding.u.x * dirSign;
-  const diry = riding.u.y * dirSign;
+  const sign = stood.u.x * plan.forward.x + stood.u.y * plan.forward.y >= 0 ? 1 : -1;
+  const dirx = stood.u.x * sign;
+  const diry = stood.u.y * sign;
   facing = { x: dirx, y: diry };
+  stepWish = null;
+  player.x = stood.c.x;
+  player.y = stood.c.y;
   const startX = player.x;
   const startY = player.y;
   const next = { x: startX + dirx * spd, y: startY + diry * spd };
-  const stuck = closest(riding.seg, next);
-  const ranOff =
-    (dirSign > 0 && stuck.t >= 0.999) || (dirSign < 0 && stuck.t <= 0.001);
+  const stuck = closest(stood.seg, next);
+  const ranOff = (sign > 0 && stuck.t >= 0.999) || (sign < 0 && stuck.t <= 0.001);
   if (ranOff) {
     const joint =
       stuck.t >= 0.5
-        ? { x: riding.seg.bx, y: riding.seg.by }
-        : { x: riding.seg.ax, y: riding.seg.ay };
+        ? { x: stood.seg.bx, y: stood.seg.by }
+        : { x: stood.seg.ax, y: stood.seg.ay };
     const side = sideWish({ x: dirx, y: diry });
-    const turned = side ? continueRide(segs, riding.seg, joint, side.x, side.y) : null;
+    const turned = side ? branchAt(segs, stood.seg, joint, side.x, side.y) : null;
     const link =
       turned && turned.align >= 0.55
         ? turned
-        : continueRide(segs, riding.seg, joint, dirx, diry);
+        : continueRide(segs, stood.seg, joint, dirx, diry);
     if (!link) {
       player.x = joint.x;
       player.y = joint.y;
     } else {
       const used = hypot(joint.x - startX, joint.y - startY);
-      const leftover = Math.max(0, spd - used);
-      const dx = link.fromStart ? link.seg.bx - link.seg.ax : link.seg.ax - link.seg.bx;
-      const dy = link.fromStart ? link.seg.by - link.seg.ay : link.seg.ay - link.seg.by;
-      const len = hypot(dx, dy) || 1;
-      const landed = closest(link.seg, {
-        x: joint.x + (dx / len) * leftover,
-        y: joint.y + (dy / len) * leftover,
-      });
-      player.x = landed.x;
-      player.y = landed.y;
-      facing = { x: dx / len, y: dy / len };
+      arrive(link, joint, Math.max(0, spd - used));
     }
   } else {
     player.x = stuck.x;
@@ -654,6 +699,7 @@ function launch(stood, dir, trail) {
     phase: "out",
     pierced: 0,
     struck: disk ? new Set() : null,
+    struckBack: disk ? new Set() : null,
     spin: 0,
   });
 }
@@ -858,17 +904,21 @@ function swept(seg, from, to) {
   return hits;
 }
 
-// A disk hurts each enemy once, up to ten, and then turns around.
+// Outbound, a disk hurts each enemy once and turns around after ten.
+// On the way back it hurts again, and it keeps riding home.
 function cutDisk(shot, seg, from, to) {
+  const returning = shot.phase === "back";
+  const struck = returning ? shot.struckBack : shot.struck;
+  if (!struck) return false;
   for (const hit of swept(seg, from, to)) {
-    if (shot.struck.has(hit.enemy)) continue;
-    shot.struck.add(hit.enemy);
-    shot.pierced += 1;
+    if (struck.has(hit.enemy)) continue;
+    struck.add(hit.enemy);
+    if (!returning) shot.pierced += 1;
     if (hurt(hit.enemy)) {
       const index = enemies.indexOf(hit.enemy);
       if (index >= 0) enemies.splice(index, 1);
     }
-    if (shot.pierced >= 10) return true;
+    if (!returning && shot.pierced >= 10) return true;
   }
   return false;
 }
@@ -905,7 +955,9 @@ function reelDisk(shot, segs, budget, playerHome, route) {
     const limit = hop || onThis ? goalDist : remain;
     const travel = Math.min(budget, Math.max(0, limit));
     if (travel < 0.05 && !onThis && !hop) return false;
+    const from = { x: pos.x, y: pos.y };
     pos = { x: c.x + u.x * dir * travel, y: c.y + u.y * dir * travel };
+    cutDisk(shot, seg, from, pos);
     budget -= travel;
     shot.ux = u.x * dir;
     shot.uy = u.y * dir;
@@ -1565,7 +1617,7 @@ function drawBossBars(ctx, canvas) {
   const barW = Math.min(360, cssW * 0.46) * scale;
   const barH = 11 * scale;
   const x = (canvas.width - barW) / 2;
-  let y = 54 * scale;
+  let y = 112 * scale;
   ctx.font = `${Math.round(13 * scale)}px sans-serif`;
   ctx.textAlign = "center";
   ctx.textBaseline = "bottom";
