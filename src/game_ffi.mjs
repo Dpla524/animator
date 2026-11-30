@@ -190,37 +190,49 @@ function segmentForWish(segs, pos, w) {
   return best;
 }
 
-// On the track, a sideways press from a vertical side hops to the next
-// vertical line in that direction that actually reaches this height. A
-// shorter ring is skipped so the hop does not drop on its corner, and a
-// farther ring is left alone so the hop does not cross the whole map.
-function lineAcross(segs, current, pos, w) {
-  const cdx = current.bx - current.ax;
-  const cdy = current.by - current.ay;
-  const clen = hypot(cdx, cdy) || 1;
-  const cx = cdx / clen;
-  const cy = cdy / clen;
+// True when the open hop from a to b cuts through another stroke.
+function cutsLine(a, b, c, d) {
+  const abx = b.x - a.x;
+  const aby = b.y - a.y;
+  const cdx = d.x - c.x;
+  const cdy = d.y - c.y;
+  const denom = abx * cdy - aby * cdx;
+  if (Math.abs(denom) < 1e-6) return null;
+  const t = ((c.x - a.x) * cdy - (c.y - a.y) * cdx) / denom;
+  const u = ((c.x - a.x) * aby - (c.y - a.y) * abx) / denom;
+  if (t <= 0.02 || t >= 0.98 || u <= 0.02 || u >= 0.98) return null;
+  return { x: a.x + abx * t, y: a.y + aby * t, dist: t * hypot(abx, aby) };
+}
+
+// The first stroke a hop would meet. A farther line is ignored when this
+// path would cross something else, so the spark cannot phase through ink.
+function firstInk(segs, current, pos, w, reach) {
   let best = null;
   for (const seg of segs) {
     if (seg === current) continue;
-    const dx = seg.bx - seg.ax;
-    const dy = seg.by - seg.ay;
-    const l2 = dx * dx + dy * dy;
-    if (l2 < 9) continue;
-    const len = Math.sqrt(l2);
-    const u = { x: dx / len, y: dy / len };
-    if (Math.abs(u.x * cx + u.y * cy) < 0.85) continue;
-    const raw = ((pos.x - seg.ax) * dx + (pos.y - seg.ay) * dy) / l2;
-    const overshoot = raw < 0 ? -raw * len : raw > 1 ? (raw - 1) * len : 0;
-    if (overshoot > 4) continue;
-    const t = Math.min(1, Math.max(0, raw));
-    const x = seg.ax + dx * t;
-    const y = seg.ay + dy * t;
-    const dist = hypot(x - pos.x, y - pos.y);
-    if (dist < 10 || dist > 1200) continue;
-    const toward = ((x - pos.x) * w.x + (y - pos.y) * w.y) / dist;
+    const c = closest(seg, pos);
+    if (c.dist < 10 || c.dist > reach) continue;
+    const toward = ((c.x - pos.x) * w.x + (c.y - pos.y) * w.y) / c.dist;
     if (toward < 0.65) continue;
-    if (!best || dist < best.dist) best = { seg, c: { x, y }, u, dist };
+    const end = { x: c.x, y: c.y };
+    let blocked = false;
+    for (const other of segs) {
+      if (other === current || other === seg) continue;
+      if (cutsLine(pos, end, { x: other.ax, y: other.ay }, { x: other.bx, y: other.by })) {
+        blocked = true;
+        break;
+      }
+    }
+    if (blocked) continue;
+    const u = unitOf(c);
+    const align = Math.abs(u.x * w.x + u.y * w.y);
+    if (
+      !best ||
+      c.dist < best.dist - 0.5 ||
+      (Math.abs(c.dist - best.dist) <= 0.5 && align > best.align)
+    ) {
+      best = { seg, c: end, u, dist: c.dist, align };
+    }
   }
   return best;
 }
@@ -256,7 +268,17 @@ function lineAhead(segs, current, pos, w) {
     if (Math.abs(u.x * cx + u.y * cy) < 0.85) continue;
     const toward = ((x - pos.x) * w.x + (y - pos.y) * w.y) / dist;
     if (toward < 0.65) continue;
-    if (!best || dist < best.dist) best = { seg, c: { x, y }, u, dist };
+    const end = { x, y };
+    let blocked = false;
+    for (const other of segs) {
+      if (other === current || other === seg) continue;
+      if (cutsLine(pos, end, { x: other.ax, y: other.ay }, { x: other.bx, y: other.by })) {
+        blocked = true;
+        break;
+      }
+    }
+    if (blocked) continue;
+    if (!best || dist < best.dist) best = { seg, c: end, u, dist };
   }
   return best;
 }
@@ -572,14 +594,14 @@ function slide(segs, dt) {
     facing = travel;
   } else if (!plan.forward) {
     const turn = plan.keys[0];
-    // Track only: left or right from a vertical side hops one ring, to the
-    // next line tall enough for this height, instead of a nearer corner.
+    // Track only: left or right from a vertical side stops on the first
+    // line in that direction. The hop does not pass a nearer stroke.
     const trackSide =
       mapName === "track" && Math.abs(stood.u.x) < 0.25 && Math.abs(turn.x) > 0.5;
     const wishNow = stepWish;
     const across =
       trackSide && wishNow && plan.keys.length === 1 && hopCd <= 0
-        ? lineAcross(segs, stood.seg, player, wishNow)
+        ? firstInk(segs, stood.seg, player, wishNow, HOP_REACH)
         : null;
     if (across) {
       stepWish = null;
