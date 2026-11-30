@@ -8,7 +8,7 @@
 import { getSpeed, revealedSegments, setSpeed, shapeArea } from "./canvas.mjs";
 
 const RIDE = 90;
-const HOP_REACH = 170;
+const HOP_REACH = 240;
 const HOP_WAIT = 5;
 const HOP_TIME = 0.24;
 const SLIDE_SPEED = 100;
@@ -206,7 +206,11 @@ function lineAhead(segs, current, pos, w) {
     const l2 = dx * dx + dy * dy;
     if (l2 < 9) continue;
     const raw = ((pos.x - seg.ax) * dx + (pos.y - seg.ay) * dy) / l2;
-    if (raw < -0.02 || raw > 1.02) continue;
+    const span = Math.sqrt(l2);
+    const overshoot = raw < 0 ? -raw * span : raw > 1 ? (raw - 1) * span : 0;
+    // A foot just past the end still lands on that corner. A line far off to
+    // the side does not, so the hop stays straight across.
+    if (overshoot > 48) continue;
     const t = Math.min(1, Math.max(0, raw));
     const x = seg.ax + dx * t;
     const y = seg.ay + dy * t;
