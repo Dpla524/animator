@@ -8,10 +8,10 @@
 import { getSpeed, revealedSegments, setSpeed, shapeArea } from "./canvas.mjs";
 
 const RIDE = 90;
-const HOP_REACH = 900;
+const HOP_REACH = 170;
 const HOP_WAIT = 5;
 const HOP_TIME = 0.24;
-const CORNER_REACH = 22;
+const CORNER_REACH = 8;
 const SLIDE_SPEED = 100;
 const DASH_SPEED = 250;
 const HIT = 12;
@@ -214,9 +214,6 @@ function lineAhead(segs, current, pos, w) {
     const dist = hypot(x - pos.x, y - pos.y);
     if (dist < 10 || dist > HOP_REACH) continue;
     const len = Math.sqrt(l2);
-    // Landing on the tip of a much shorter stroke is a corner, not the far side.
-    const atEnd = t < 0.04 || t > 0.96;
-    if (atEnd && len < clen * 0.75) continue;
     const u = { x: dx / len, y: dy / len };
     if (Math.abs(u.x * cx + u.y * cy) < 0.85) continue;
     const toward = ((x - pos.x) * w.x + (y - pos.y) * w.y) / dist;
@@ -269,13 +266,29 @@ function cornerCommit(segs, current, pos, travel) {
   return { joint, link };
 }
 
+// A corner of this stroke that actually heads the pressed way, when it is close.
+function vertexAhead(segs, current, pos, w) {
+  let best = null;
+  for (const joint of [
+    { x: current.ax, y: current.ay },
+    { x: current.bx, y: current.by },
+  ]) {
+    const d = hypot(joint.x - pos.x, joint.y - pos.y);
+    if (d > 28) continue;
+    const link = continueRide(segs, current, joint, w.x, w.y);
+    if (!link || link.align < 0.55) continue;
+    if (!best || d < best.d) best = { joint, link, d };
+  }
+  return best;
+}
+
 function stepOnto(link, joint) {
   const dx = link.fromStart ? link.seg.bx - link.seg.ax : link.seg.ax - link.seg.bx;
   const dy = link.fromStart ? link.seg.by - link.seg.ay : link.seg.ay - link.seg.by;
   const len = hypot(dx, dy) || 1;
   const landed = closest(link.seg, {
-    x: joint.x + (dx / len) * 10,
-    y: joint.y + (dy / len) * 10,
+    x: joint.x + (dx / len) * 4,
+    y: joint.y + (dy / len) * 4,
   });
   player.x = landed.x;
   player.y = landed.y;
@@ -465,13 +478,28 @@ function slide(segs, dt) {
     stepWish = null;
     return true;
   }
-  if (along.align < 0.5 && stepWish) {
-    const wishStep = stepWish;
-    stepWish = null;
-    const ahead = hopCd <= 0 ? lineAhead(segs, stood.seg, player, wishStep) : null;
-    if (ahead) {
-      beginHop(ahead, wishStep);
-      return false;
+  if (along.align < 0.5) {
+    const wishStep = stepWish || wish;
+    const vertex = vertexAhead(segs, stood.seg, player, wishStep);
+    if (vertex) {
+      stepWish = null;
+      if (vertex.d <= 5) {
+        stepOnto(vertex.link, vertex.joint);
+        return true;
+      }
+      const spd = (dash > 0 ? DASH_SPEED : SLIDE_SPEED) * dt;
+      const step = Math.min(spd, vertex.d);
+      player.x += ((vertex.joint.x - player.x) / vertex.d) * step;
+      player.y += ((vertex.joint.y - player.y) / vertex.d) * step;
+      return true;
+    }
+    if (stepWish) {
+      stepWish = null;
+      const ahead = hopCd <= 0 ? lineAhead(segs, stood.seg, player, wishStep) : null;
+      if (ahead) {
+        beginHop(ahead, wishStep);
+        return false;
+      }
     }
     player.x = stood.c.x;
     player.y = stood.c.y;
