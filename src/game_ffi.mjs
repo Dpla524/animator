@@ -190,8 +190,10 @@ function segmentForWish(segs, pos, w) {
   return best;
 }
 
-// On the track, a sideways press from a vertical side crosses to the far
-// vertical line in that direction. The nearer ring would only be a corner.
+// On the track, a sideways press from a vertical side hops to the next
+// vertical line in that direction that actually reaches this height. A
+// shorter ring is skipped so the hop does not drop on its corner, and a
+// farther ring is left alone so the hop does not cross the whole map.
 function lineAcross(segs, current, pos, w) {
   const cdx = current.bx - current.ax;
   const cdy = current.by - current.ay;
@@ -218,7 +220,7 @@ function lineAcross(segs, current, pos, w) {
     if (dist < 10 || dist > 1200) continue;
     const toward = ((x - pos.x) * w.x + (y - pos.y) * w.y) / dist;
     if (toward < 0.65) continue;
-    if (!best || dist > best.dist) best = { seg, c: { x, y }, u, dist };
+    if (!best || dist < best.dist) best = { seg, c: { x, y }, u, dist };
   }
   return best;
 }
@@ -570,8 +572,8 @@ function slide(segs, dt) {
     facing = travel;
   } else if (!plan.forward) {
     const turn = plan.keys[0];
-    // Track only: left or right from a vertical side jumps to the far side
-    // of the map, instead of riding the bridge to the nearest corner.
+    // Track only: left or right from a vertical side hops one ring, to the
+    // next line tall enough for this height, instead of a nearer corner.
     const trackSide =
       mapName === "track" && Math.abs(stood.u.x) < 0.25 && Math.abs(turn.x) > 0.5;
     const wishNow = stepWish;
