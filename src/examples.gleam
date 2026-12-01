@@ -5,12 +5,18 @@ pub const all = [
   #(
     "fan",
     "fn draw(shape_slider: Int) -> List(Path) {
-  fan(30, Point(-200, -200))
+  let count = 16 + shape_slider / 5
+  let spread = 20 + shape_slider * shape_slider / 40
+  fan(count, Point(-200, -200), count, spread)
 }
 
-fn fan(n: Int, start: Point) -> List(Path) {
+fn fan(n: Int, start: Point, count: Int, spread: Int) -> List(Path) {
   case n > 0 {
-    True -> [Path(Line(start, Point(n * 10, 200)), 0, 30, 3), ..fan(n - 1, start)]
+    True -> {
+      let shift = { n * 2 - count - 1 } * spread / count
+      let tip = Point(200 + shift, 200 - shift)
+      [Path(Line(start, tip), 0, 30, 3), ..fan(n - 1, start, count, spread)]
+    }
     False -> []
   }
 }

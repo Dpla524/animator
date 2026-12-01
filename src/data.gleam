@@ -65,7 +65,8 @@ fn with_new_examples(library: Library) -> Library {
 }
 
 // A saved copy of blocks or track that still has the original thin strokes
-// picks up the thicker ink. An edited copy is left alone.
+// picks up the thicker ink. An unedited fan picks up the slider spread.
+// An edited copy is left alone.
 fn refresh_stock(drawing: #(String, String)) -> #(String, String) {
   let #(name, source) = drawing
   case list.key_find(examples.all, name) {
@@ -80,6 +81,10 @@ fn refresh_stock(drawing: #(String, String)) -> #(String, String) {
         && source != latest
         && string.contains(source, "90 + k * 110")
         && string.contains(source, "t + 4, 3")
+        || name == "fan"
+        && source != latest
+        && string.contains(source, "fan(30, Point(-200, -200))")
+        && string.contains(source, "n * 10, 200")
       {
         True -> #(name, latest)
         False -> drawing
