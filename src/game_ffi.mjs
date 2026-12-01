@@ -281,6 +281,17 @@ function fanHub(segs, current) {
   return best && best.n >= 3 ? best : null;
 }
 
+// Left with down, or up with right. Any other pair is not a fan hop.
+function fanChord() {
+  const leftDown =
+    held.ArrowLeft && held.ArrowDown && !held.ArrowRight && !held.ArrowUp;
+  const upRight =
+    held.ArrowUp && held.ArrowRight && !held.ArrowLeft && !held.ArrowDown;
+  if (leftDown) return { x: -1 / Math.SQRT2, y: 1 / Math.SQRT2 };
+  if (upRight) return { x: 1 / Math.SQRT2, y: -1 / Math.SQRT2 };
+  return null;
+}
+
 function fanAcross(segs, current, pos, w) {
   const hub = fanHub(segs, current);
   if (!hub) return null;
@@ -661,17 +672,15 @@ function slide(segs, dt) {
     return true;
   }
   const spd = (dash > 0 ? DASH_SPEED : SLIDE_SPEED) * dt;
-  // The fan is the one map where a fresh press can leave a diagonal ray.
-  // The arrow the spark is already facing still rides that ray.
-  if (mapName === "fan" && stepWish && plan.keys.length === 1 && hopCd <= 0) {
-    const key = plan.keys[0];
-    const along = Math.abs(stood.u.x * key.x + stood.u.y * key.y);
-    const withFace = key.x * facing.x + key.y * facing.y;
-    if (along <= 0.85 && withFace <= 0.85) {
-      const side = fanAcross(segs, stood.seg, player, key);
+  // On the fan, a hop is only the left-down pair or the up-right pair.
+  // One arrow still rides the ray, and every other map is unchanged.
+  if (mapName === "fan" && stepWish && hopCd <= 0) {
+    const wish = fanChord();
+    if (wish) {
+      const side = fanAcross(segs, stood.seg, player, wish);
       if (side) {
         stepWish = null;
-        beginHop(side, key);
+        beginHop(side, wish);
         return false;
       }
     }
@@ -726,7 +735,7 @@ function slide(segs, dt) {
     const wishStep = stepWish;
     stepWish = null;
     const ahead =
-      wishStep && plan.keys.length === 1 && hopCd <= 0
+      wishStep && plan.keys.length === 1 && hopCd <= 0 && mapName !== "fan"
         ? lineAhead(segs, stood.seg, player, wishStep)
         : null;
     if (vertex && vertex.d <= 28 && (!ahead || vertex.d <= ahead.dist)) {
