@@ -959,9 +959,9 @@ function moveShots(segs, dt) {
       }
       let link = choices[0];
       for (const choice of choices) if (choice.align > link.align) link = choice;
-      // Several ways out spend the reflect. A single fold, as on the braid, does not.
-      // On the track every corner is a single fold, so one bounce is the limit.
-      if (choices.length > 1 || mapName === "track") extra -= 1;
+      // A bolt has one bounce, even at a single fold. A disk still follows
+      // a unique fold, as on the braid, without spending that turn.
+      if (!shot.disk || choices.length > 1) extra -= 1;
       seg = link.seg;
       dir = link.dir;
       const landed = closest(seg, joint);
