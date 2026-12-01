@@ -822,7 +822,7 @@ function startDash(segs) {
     }
   }
   dash = score >= 250 ? 0.4 : 0.28;
-  dashCd = score >= 500 ? 0.25 : 0.35;
+  dashCd = (score >= 500 ? 0.25 : 0.35) + (score >= 2000 ? 1 : 0);
   if (score < 500 || !riding) return;
   const sign = riding.u.x * facing.x + riding.u.y * facing.y >= 0 ? 1 : -1;
   launch(riding, sign, 0);
