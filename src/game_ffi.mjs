@@ -189,7 +189,9 @@ function segmentForWish(segs, pos, w) {
   let best = null;
   for (const seg of segs) {
     const c = closest(seg, pos);
-    if (c.dist > 5) continue;
+    // The track's thicker ink can be caught a little farther from the crossing.
+    const grab = mapName === "track" ? 10 : 5;
+    if (c.dist > grab) continue;
     const u = unitOf(c);
     const align = Math.abs(u.x * w.x + u.y * w.y);
     if (align < 0.5) continue;

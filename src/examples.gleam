@@ -447,10 +447,10 @@ fn oval(k: Int) -> List(Path) {
   let y = half_h(k)
   let t = k * 5
   [
-    Path(Line(Point(0 - x, 0 - y), Point(x, 0 - y)), t, t + 4, 3),
-    Path(Line(Point(x, 0 - y), Point(x, y)), t, t + 4, 3),
-    Path(Line(Point(x, y), Point(0 - x, y)), t, t + 4, 3),
-    Path(Line(Point(0 - x, y), Point(0 - x, 0 - y)), t, t + 4, 3),
+    Path(Line(Point(0 - x, 0 - y), Point(x, 0 - y)), t, t + 4, 5),
+    Path(Line(Point(x, 0 - y), Point(x, y)), t, t + 4, 5),
+    Path(Line(Point(x, y), Point(0 - x, y)), t, t + 4, 5),
+    Path(Line(Point(0 - x, y), Point(0 - x, 0 - y)), t, t + 4, 5),
   ]
 }
 
@@ -464,10 +464,10 @@ fn bridges(k: Int, n: Int) -> List(Path) {
       let y1 = half_h(k + 1)
       let t = 8 + k * 3
       [
-        Path(Line(Point(x0, 0), Point(x1, 0)), t, t + 3, 3),
-        Path(Line(Point(0 - x1, 0), Point(0 - x0, 0)), t, t + 3, 3),
-        Path(Line(Point(0, 0 - y0), Point(0, 0 - y1)), t, t + 3, 3),
-        Path(Line(Point(0, y1), Point(0, y0)), t, t + 3, 3),
+        Path(Line(Point(x0, 0), Point(x1, 0)), t, t + 3, 5),
+        Path(Line(Point(0 - x1, 0), Point(0 - x0, 0)), t, t + 3, 5),
+        Path(Line(Point(0, 0 - y0), Point(0, 0 - y1)), t, t + 3, 5),
+        Path(Line(Point(0, y1), Point(0, y0)), t, t + 3, 5),
         ..bridges(k + 1, n)
       ]
     }
@@ -476,8 +476,8 @@ fn bridges(k: Int, n: Int) -> List(Path) {
 
 fn infield() -> List(Path) {
   [
-    Path(Line(Point(0 - 90, 0), Point(90, 0)), 0, 4, 3),
-    Path(Line(Point(0, 0 - 60), Point(0, 60)), 0, 4, 3),
+    Path(Line(Point(0 - 90, 0), Point(90, 0)), 0, 4, 5),
+    Path(Line(Point(0, 0 - 60), Point(0, 60)), 0, 4, 5),
   ]
 }
 ",

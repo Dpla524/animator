@@ -64,8 +64,8 @@ fn with_new_examples(library: Library) -> Library {
   Library(..library, drawings: list.append(refreshed, added))
 }
 
-// A saved copy of blocks that still has the original thin strokes picks up
-// the thicker streets. An edited copy is left alone.
+// A saved copy of blocks or track that still has the original thin strokes
+// picks up the thicker ink. An edited copy is left alone.
 fn refresh_stock(drawing: #(String, String)) -> #(String, String) {
   let #(name, source) = drawing
   case list.key_find(examples.all, name) {
@@ -76,6 +76,10 @@ fn refresh_stock(drawing: #(String, String)) -> #(String, String) {
         && source != latest
         && string.contains(source, "let s = 64")
         && string.contains(source, "t + 3, 2")
+        || name == "track"
+        && source != latest
+        && string.contains(source, "90 + k * 110")
+        && string.contains(source, "t + 4, 3")
       {
         True -> #(name, latest)
         False -> drawing
