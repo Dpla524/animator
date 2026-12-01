@@ -794,7 +794,7 @@ function launch(stood, dir, trail) {
     x: spot.x,
     y: spot.y,
     dir,
-    extra: score >= 1000 ? 1 : 0,
+    extra: disk ? 3 : score >= 1000 ? 1 : 0,
     line: lineOf(stood.seg, spot),
     ux,
     uy,
@@ -959,9 +959,8 @@ function moveShots(segs, dt) {
       }
       let link = choices[0];
       for (const choice of choices) if (choice.align > link.align) link = choice;
-      // A bolt has one bounce, even at a single fold. A disk still follows
-      // a unique fold, as on the braid, without spending that turn.
-      if (!shot.disk || choices.length > 1) extra -= 1;
+      // Each corner spends one bounce. A bolt has one, and a disk has three.
+      extra -= 1;
       seg = link.seg;
       dir = link.dir;
       const landed = closest(seg, joint);
