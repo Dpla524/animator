@@ -29,10 +29,10 @@ pub const public_url = "https://dpla524.github.io/animator/"
 pub const include_app_in_gallery = True
 
 /// A link to your video from Problem 14, which anyone with the link can watch.
-pub const video_url = ""
+pub const video_url = "https://drive.google.com/file/d/1_hxfzf6DPc8ONnB9dAIxjO8T_HwSBeno/view?usp=sharing"
 
 /// Set to True if you would like your video included in the course gallery.
-pub const include_video_in_gallery = False
+pub const include_video_in_gallery = True 
 
 const default_code = "fn draw(shape_slider: Int) -> List(Path) {\n  [Path(Line(Point(0, 0), Point(100, 100)), 0, 10, 2)]\n}\n"
 

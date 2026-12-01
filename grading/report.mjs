@@ -22,7 +22,10 @@ export function finish(banner, results, pageErrors = []) {
     for (const e of pageErrors) lines.push(...indent(e, 8));
   }
   console.log(lines.join("\n"));
-  process.exit(passed === results.length ? 0 : 1);
+  const code = passed === results.length ? 0 : 1;
+  // process.exit while a fetch socket is still closing aborts Node on
+  // Windows (UV_HANDLE_CLOSING) and turns a passing check into a crash.
+  setTimeout(() => process.exit(code), 500);
 }
 
 function indent(text, spaces) {

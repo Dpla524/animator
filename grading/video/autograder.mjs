@@ -75,6 +75,7 @@ async function main() {
       detail: `Opening ${URL_ARG} gave ${response.message}. Check your connection and try again.`,
     }]);
   }
+  await response.body?.cancel().catch(() => {});
   const access = accessProblem(response);
   finish(BANNER, [{
     name: "anyone with the link can open it",
