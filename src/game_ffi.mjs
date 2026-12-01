@@ -174,8 +174,17 @@ function currentSegment(segs, pos) {
   return best;
 }
 
+// Length still left on this stroke in the direction the spark wants to go.
+// Zero means the stroke ends here, so it cannot be the way forward.
+function roomAlong(c, dir) {
+  const len = hypot(c.dx, c.dy);
+  const sign = c.dx * dir.x + c.dy * dir.y >= 0 ? 1 : -1;
+  return sign > 0 ? (1 - c.t) * len : c.t * len;
+}
+
 // The line the spark is actually standing on that runs in the key's direction.
 // At a corner, left prefers the stroke that goes left over the one that goes down.
+// A stroke that ends under the spark does not count, or the crossing traps it.
 function segmentForWish(segs, pos, w) {
   let best = null;
   for (const seg of segs) {
@@ -184,6 +193,7 @@ function segmentForWish(segs, pos, w) {
     const u = unitOf(c);
     const align = Math.abs(u.x * w.x + u.y * w.y);
     if (align < 0.5) continue;
+    if (roomAlong(c, w) < 1) continue;
     const score = align * 100 - c.dist;
     if (!best || score > best.score) best = { seg, c, u, align, score };
   }
@@ -449,11 +459,14 @@ function stickSegment(segs, pos) {
   if (close.length === 0) return null;
   let best = close[0];
   let bestAlign = Math.abs(best.u.x * facing.x + best.u.y * facing.y);
+  let bestRoom = roomAlong(best.c, facing);
   for (const item of close) {
     const align = Math.abs(item.u.x * facing.x + item.u.y * facing.y);
-    if (align > bestAlign) {
+    const room = roomAlong(item.c, facing);
+    if (align > bestAlign + 1e-6 || (Math.abs(align - bestAlign) <= 1e-6 && room > bestRoom)) {
       best = item;
       bestAlign = align;
+      bestRoom = room;
     }
   }
   return best;
@@ -594,20 +607,6 @@ function slide(segs, dt) {
     facing = travel;
   } else if (!plan.forward) {
     const turn = plan.keys[0];
-    // Track only: left or right from a vertical side stops on the first
-    // line in that direction. The hop does not pass a nearer stroke.
-    const trackSide =
-      mapName === "track" && Math.abs(stood.u.x) < 0.25 && Math.abs(turn.x) > 0.5;
-    const wishNow = stepWish;
-    const across =
-      trackSide && wishNow && plan.keys.length === 1 && hopCd <= 0
-        ? firstInk(segs, stood.seg, player, wishNow, HOP_REACH)
-        : null;
-    if (across) {
-      stepWish = null;
-      beginHop(across, wishNow);
-      return false;
-    }
     const aimed = segmentForWish(segs, player, turn);
     if (aimed) {
       const aimedSign = aimed.u.x * turn.x + aimed.u.y * turn.y >= 0 ? 1 : -1;
@@ -621,6 +620,20 @@ function slide(segs, dt) {
       player.x = stuck.x;
       player.y = stuck.y;
       return true;
+    }
+    // No stroke continues that way. On the track, a sideways press from a
+    // vertical side stops on the first line instead of crossing one.
+    const trackSide =
+      mapName === "track" && Math.abs(stood.u.x) < 0.25 && Math.abs(turn.x) > 0.5;
+    const wishNow = stepWish;
+    const across =
+      trackSide && wishNow && plan.keys.length === 1 && hopCd <= 0
+        ? firstInk(segs, stood.seg, player, wishNow, HOP_REACH)
+        : null;
+    if (across) {
+      stepWish = null;
+      beginHop(across, wishNow);
+      return false;
     }
     const vertex = nearestTurn(segs, stood.seg, player, null, turn);
     const wishStep = stepWish;
