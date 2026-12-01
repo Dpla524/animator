@@ -265,9 +265,9 @@ function lineAhead(segs, current, pos, w) {
     const raw = ((pos.x - seg.ax) * dx + (pos.y - seg.ay) * dy) / l2;
     const span = Math.sqrt(l2);
     const overshoot = raw < 0 ? -raw * span : raw > 1 ? (raw - 1) * span : 0;
-    // A foot just past the end still lands on that corner. A line far off to
-    // the side does not, so the hop stays straight across.
-    if (overshoot > 48) continue;
+    // The landing has to sit on the line itself. A corner off to the side
+    // is not the stroke directly across from the spark.
+    if (overshoot > 2) continue;
     const t = Math.min(1, Math.max(0, raw));
     const x = seg.ax + dx * t;
     const y = seg.ay + dy * t;
