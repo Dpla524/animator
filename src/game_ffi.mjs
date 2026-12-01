@@ -1374,9 +1374,9 @@ function dropFallen(segs) {
 
 function moveEnemies(segs, dt) {
   const base = 62 + Math.min(score, 400) * 0.09;
-  // After the disk unlocks, the chase creeps up with the score and then levels off.
-  const late = Math.max(0, score - 2000) * 0.025;
-  const creep = Math.min(50, late);
+  // After the disk unlocks, the chase climbs quickly with the score and then levels off.
+  const late = Math.max(0, score - 2000) * 0.08;
+  const creep = Math.min(90, late);
   const playerHome = currentSegment(segs, player);
   const route = playerHome ? routesToward(segs, playerHome.seg, playerHome.c) : null;
   for (const enemy of enemies) {
