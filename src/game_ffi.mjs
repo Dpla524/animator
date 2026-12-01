@@ -1360,6 +1360,9 @@ function dropFallen(segs) {
 
 function moveEnemies(segs, dt) {
   const base = 62 + Math.min(score, 400) * 0.09;
+  // After the disk unlocks, the chase creeps up with the score and then levels off.
+  const late = Math.max(0, score - 2000) * 0.025;
+  const creep = Math.min(50, late);
   const playerHome = currentSegment(segs, player);
   const route = playerHome ? routesToward(segs, playerHome.seg, playerHome.c) : null;
   for (const enemy of enemies) {
@@ -1370,7 +1373,7 @@ function moveEnemies(segs, dt) {
     let seg = home.seg;
     let pos = { x: enemy.x, y: enemy.y };
     const pace = KINDS[enemy.kind] ? KINDS[enemy.kind].speed : 1;
-    let budget = base * pace * dt;
+    let budget = (base + creep) * pace * dt;
     // Spend this frame's travel along the ink. Reaching a joint continues
     // on the next stroke from that same point, with no leap ahead.
     for (let guard = 0; guard < 6 && budget > 0.05; guard++) {
