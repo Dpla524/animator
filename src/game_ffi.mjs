@@ -214,6 +214,17 @@ function cutsLine(a, b, c, d) {
   return { x: a.x + abx * t, y: a.y + aby * t, dist: t * hypot(abx, aby) };
 }
 
+// The landing has to lie on the ray of the pressed key. A corner off to
+// the side would be a diagonal hop.
+function onWishRay(pos, end, w) {
+  const ox = end.x - pos.x;
+  const oy = end.y - pos.y;
+  const along = ox * w.x + oy * w.y;
+  if (along < 10) return false;
+  const side = Math.abs(ox * w.y - oy * w.x);
+  return side <= 4;
+}
+
 // The first stroke a hop would meet. A farther line is ignored when this
 // path would cross something else, so the spark cannot phase through ink.
 function firstInk(segs, current, pos, w, reach) {
@@ -225,6 +236,7 @@ function firstInk(segs, current, pos, w, reach) {
     const toward = ((c.x - pos.x) * w.x + (c.y - pos.y) * w.y) / c.dist;
     if (toward < 0.65) continue;
     const end = { x: c.x, y: c.y };
+    if (mapName === "track" && !onWishRay(pos, end, w)) continue;
     let blocked = false;
     for (const other of segs) {
       if (other === current || other === seg) continue;
@@ -279,6 +291,7 @@ function lineAhead(segs, current, pos, w) {
     const toward = ((x - pos.x) * w.x + (y - pos.y) * w.y) / dist;
     if (toward < 0.65) continue;
     const end = { x, y };
+    if (mapName === "track" && !onWishRay(pos, end, w)) continue;
     let blocked = false;
     for (const other of segs) {
       if (other === current || other === seg) continue;
