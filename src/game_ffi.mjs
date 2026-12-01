@@ -1225,6 +1225,12 @@ function tendGift(segs, dt) {
       giftIn = 2;
       return;
     }
+    gift.left -= dt;
+    if (gift.left <= 0) {
+      gift = null;
+      giftIn = 6;
+      return;
+    }
     if (hypot(gift.x - player.x, gift.y - player.y) <= 22) {
       gift = null;
       doubleT = 10;
@@ -1240,6 +1246,7 @@ function tendGift(segs, dt) {
     return;
   }
   gift = markAt(pick);
+  gift.left = 15;
 }
 
 // A green heart on the ink, and only while a life is missing.
@@ -1253,6 +1260,12 @@ function tendHeart(segs, dt) {
     if (!followInk(segs, heart)) {
       heart = null;
       heartIn = 2;
+      return;
+    }
+    heart.left -= dt;
+    if (heart.left <= 0) {
+      heart = null;
+      heartIn = 6;
       return;
     }
     if (hypot(heart.x - player.x, heart.y - player.y) <= 22) {
@@ -1273,6 +1286,7 @@ function tendHeart(segs, dt) {
     return;
   }
   heart = markAt(pick);
+  heart.left = 15;
 }
 
 function followInk(segs, item) {
