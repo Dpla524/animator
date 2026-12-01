@@ -261,6 +261,63 @@ function firstInk(segs, current, pos, w, reach) {
   return best;
 }
 
+// The fan's rays share one point and are not parallel, so the usual hop
+// never finds a landing. Step across to the next ray at the same distance
+// from that point. A farther ray is ignored when the path would cross one.
+function fanHub(segs, current) {
+  const ends = [
+    { x: current.ax, y: current.ay },
+    { x: current.bx, y: current.by },
+  ];
+  let best = null;
+  for (const end of ends) {
+    let n = 0;
+    for (const seg of segs) {
+      if (hypot(seg.ax - end.x, seg.ay - end.y) <= 2) n++;
+      else if (hypot(seg.bx - end.x, seg.by - end.y) <= 2) n++;
+    }
+    if (!best || n > best.n) best = { x: end.x, y: end.y, n };
+  }
+  return best && best.n >= 3 ? best : null;
+}
+
+function fanAcross(segs, current, pos, w) {
+  const hub = fanHub(segs, current);
+  if (!hub) return null;
+  const radius = hypot(pos.x - hub.x, pos.y - hub.y);
+  let best = null;
+  for (const seg of segs) {
+    if (seg === current) continue;
+    const dA = hypot(seg.ax - hub.x, seg.ay - hub.y);
+    const dB = hypot(seg.bx - hub.x, seg.by - hub.y);
+    if (dA > 2 && dB > 2) continue;
+    const tip = dA <= dB ? { x: seg.bx, y: seg.by } : { x: seg.ax, y: seg.ay };
+    const len = hypot(tip.x - hub.x, tip.y - hub.y);
+    if (len < 3) continue;
+    const t = Math.min(1, radius / len);
+    const end = {
+      x: hub.x + ((tip.x - hub.x) * t),
+      y: hub.y + ((tip.y - hub.y) * t),
+    };
+    const dist = hypot(end.x - pos.x, end.y - pos.y);
+    if (dist < 4 || dist > HOP_REACH) continue;
+    const toward = ((end.x - pos.x) * w.x + (end.y - pos.y) * w.y) / dist;
+    if (toward < 0.65) continue;
+    let blocked = false;
+    for (const other of segs) {
+      if (other === current || other === seg) continue;
+      if (cutsLine(pos, end, { x: other.ax, y: other.ay }, { x: other.bx, y: other.by })) {
+        blocked = true;
+        break;
+      }
+    }
+    if (blocked) continue;
+    const u = { x: (tip.x - hub.x) / len, y: (tip.y - hub.y) / len };
+    if (!best || dist < best.dist) best = { seg, c: end, u, dist };
+  }
+  return best;
+}
+
 // The next parallel stroke straight across from the spark. A shorter line
 // off to the side is ignored, so the hop does not drop on its corner.
 function lineAhead(segs, current, pos, w) {
@@ -604,6 +661,21 @@ function slide(segs, dt) {
     return true;
   }
   const spd = (dash > 0 ? DASH_SPEED : SLIDE_SPEED) * dt;
+  // The fan is the one map where a fresh press can leave a diagonal ray.
+  // The arrow the spark is already facing still rides that ray.
+  if (mapName === "fan" && stepWish && plan.keys.length === 1 && hopCd <= 0) {
+    const key = plan.keys[0];
+    const along = Math.abs(stood.u.x * key.x + stood.u.y * key.y);
+    const withFace = key.x * facing.x + key.y * facing.y;
+    if (along <= 0.85 && withFace <= 0.85) {
+      const side = fanAcross(segs, stood.seg, player, key);
+      if (side) {
+        stepWish = null;
+        beginHop(side, key);
+        return false;
+      }
+    }
+  }
   // Two keys: one follows the line, the other only turns at a vertex.
   // A diagonal must not hop across the loop.
   if (plan.turn && plan.forward) {
